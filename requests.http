@@ -1,0 +1,369 @@
+@baseUrl = http://localhost:3000
+@missingId = 000000000000000000000099
+@invalidId = not-an-object-id
+@hallName = HTTP Test Hall {{$guid}}
+
+### 1. Create film
+# @name createFilm
+POST {{baseUrl}}/films
+Content-Type: application/json
+
+{
+  "title": "HTTP Test Film",
+  "durationMinutes": 120,
+  "releaseYear": 2024
+}
+
+@filmId = {{createFilm.response.body.$.id}}
+
+### 2. Create hall
+# @name createHall
+POST {{baseUrl}}/halls
+Content-Type: application/json
+
+{
+  "name": "{{hallName}}",
+  "rows": 4,
+  "seatsPerRow": 8
+}
+
+@hallId = {{createHall.response.body.$.id}}
+
+### 3. Create showing
+# @name createShowing
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{filmId}}",
+  "hallId": "{{hallId}}",
+  "startsAt": "2035-12-20T19:00:00.000Z",
+  "price": 15000
+}
+
+@showingId = {{createShowing.response.body.$.id}}
+
+### 4. Create booking
+# @name createBooking
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [
+    { "row": 1, "seat": 1 },
+    { "row": 1, "seat": 2 }
+  ]
+}
+
+@bookingId = {{createBooking.response.body.$.id}}
+
+### Films: list
+GET {{baseUrl}}/films
+
+### Films: get existing
+GET {{baseUrl}}/films/{{filmId}}
+
+### Films: PATCH partial update (must preserve other fields)
+PATCH {{baseUrl}}/films/{{filmId}}
+Content-Type: application/json
+
+{ "durationMinutes": 121 }
+
+### Films: PATCH invalid DTO (400)
+PATCH {{baseUrl}}/films/{{filmId}}
+Content-Type: application/json
+
+{ "durationMinutes": -5 }
+
+### Films: PATCH missing film (404)
+PATCH {{baseUrl}}/films/{{missingId}}
+Content-Type: application/json
+
+{ "title": "Should not be saved" }
+
+### Films: invalid create DTO (400)
+POST {{baseUrl}}/films
+Content-Type: application/json
+
+{ "title": 4, "durationMinutes": 0, "releaseYear": "bad" }
+
+### Films: DELETE missing film (404)
+DELETE {{baseUrl}}/films/{{missingId}}
+
+### Halls: list
+GET {{baseUrl}}/halls
+
+### Halls: get existing hall with generated seats
+GET {{baseUrl}}/halls/{{hallId}}
+
+### Halls: GET missing hall (404)
+GET {{baseUrl}}/halls/{{missingId}}
+
+### Halls: duplicate name (409)
+POST {{baseUrl}}/halls
+Content-Type: application/json
+
+{ "name": "{{createHall.response.body.$.name}}", "rows": 4, "seatsPerRow": 8 }
+
+### Halls: invalid dimensions (400)
+POST {{baseUrl}}/halls
+Content-Type: application/json
+
+{ "name": "Invalid Hall", "rows": 0, "seatsPerRow": -1 }
+
+### Halls: DELETE missing hall (404)
+DELETE {{baseUrl}}/halls/{{missingId}}
+
+### Showings: list with pagination
+GET {{baseUrl}}/showings?page=1&limit=20&sort=asc
+
+### Showings: filter by film and date
+GET {{baseUrl}}/showings?filmId={{filmId}}&date=2035-12-20&page=1&limit=10&sort=desc
+
+### Showings: invalid page (400)
+GET {{baseUrl}}/showings?page=0
+
+### Showings: non-integer limit (400)
+GET {{baseUrl}}/showings?limit=abc
+
+### Showings: limit over 100 (400)
+GET {{baseUrl}}/showings?limit=101
+
+### Showings: invalid date format (400)
+GET {{baseUrl}}/showings?date=2035-1-2
+
+### Showings: impossible date (400)
+GET {{baseUrl}}/showings?date=2035-99-99
+
+### Showings: invalid sort (400)
+GET {{baseUrl}}/showings?sort=sideways
+
+### Showings: GET existing
+GET {{baseUrl}}/showings/{{showingId}}
+
+### Showings: GET missing (404)
+GET {{baseUrl}}/showings/{{missingId}}
+
+### Showings: seats existing
+GET {{baseUrl}}/showings/{{showingId}}/seats
+
+### Showings: seats missing showing (404)
+GET {{baseUrl}}/showings/{{missingId}}/seats
+
+### Showings: unknown film (400)
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{missingId}}",
+  "hallId": "{{hallId}}",
+  "startsAt": "2035-12-21T19:00:00.000Z",
+  "price": 15000
+}
+
+### Showings: unknown hall (400)
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{filmId}}",
+  "hallId": "{{missingId}}",
+  "startsAt": "2035-12-21T19:00:00.000Z",
+  "price": 15000
+}
+
+### Showings: invalid startsAt (400)
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{filmId}}",
+  "hallId": "{{hallId}}",
+  "startsAt": "not-a-date",
+  "price": 15000
+}
+
+### Showings: past startsAt (400)
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{filmId}}",
+  "hallId": "{{hallId}}",
+  "startsAt": "2000-01-01T00:00:00.000Z",
+  "price": 15000
+}
+
+### Bookings: list all
+GET {{baseUrl}}/bookings
+
+### Bookings: list for showing
+GET {{baseUrl}}/showings/{{showingId}}/bookings
+
+### Bookings: GET for missing showing (404)
+GET {{baseUrl}}/showings/{{missingId}}/bookings
+
+### Bookings: POST for missing showing (404)
+POST {{baseUrl}}/showings/{{missingId}}/bookings
+Content-Type: application/json
+
+{ "seats": [{ "row": 1, "seat": 1 }] }
+
+### Bookings: empty seats array (400)
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{ "seats": [] }
+
+### Bookings: missing row (400)
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{ "seats": [{ "seat": 3 }] }
+
+### Bookings: missing seat (400)
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{ "seats": [{ "row": 3 }] }
+
+### Bookings: duplicate seat in request (400)
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{ "seats": [{ "row": 2, "seat": 2 }, { "row": 2, "seat": 2 }] }
+
+### Bookings: seat outside hall (400)
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{ "seats": [{ "row": 999, "seat": 999 }] }
+
+### Bookings: already booked seat (409; previous booking used row 1, seats 1-2)
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{ "seats": [{ "row": 1, "seat": 1 }, { "row": 1, "seat": 3 }] }
+
+### Verify conflict did not occupy row 1, seat 3
+GET {{baseUrl}}/showings/{{showingId}}/seats
+
+### Bookings: DELETE existing (204; seats are freed via atomic update)
+DELETE {{baseUrl}}/bookings/{{bookingId}}
+
+### Bookings: DELETE missing (404)
+DELETE {{baseUrl}}/bookings/{{missingId}}
+
+### Verify deleted booking freed seats
+GET {{baseUrl}}/showings/{{showingId}}/seats
+
+### Films: delete referenced film (409)
+DELETE {{baseUrl}}/films/{{filmId}}
+
+### Halls: delete referenced hall (409)
+DELETE {{baseUrl}}/halls/{{hallId}}
+
+### Create standalone film for successful delete
+# @name createDisposableFilm
+POST {{baseUrl}}/films
+Content-Type: application/json
+
+{ "title": "Disposable Film", "durationMinutes": 90, "releaseYear": 2020 }
+
+@disposableFilmId = {{createDisposableFilm.response.body.$.id}}
+
+### Films: successful DELETE (204)
+DELETE {{baseUrl}}/films/{{disposableFilmId}}
+
+### Create standalone hall for successful delete
+# @name createDisposableHall
+POST {{baseUrl}}/halls
+Content-Type: application/json
+
+{ "name": "Disposable Hall", "rows": 2, "seatsPerRow": 2 }
+
+@disposableHallId = {{createDisposableHall.response.body.$.id}}
+
+### Halls: successful DELETE (204)
+DELETE {{baseUrl}}/halls/{{disposableHallId}}
+
+### Films: missing film (404)
+GET {{baseUrl}}/films/{{missingId}}
+
+### Films: malformed id (400)
+GET {{baseUrl}}/films/{{invalidId}}
+
+### Films: malformed id on PATCH (400)
+PATCH {{baseUrl}}/films/{{invalidId}}
+Content-Type: application/json
+
+{"title":"Invalid id"}
+
+### Films: malformed id on DELETE (400)
+DELETE {{baseUrl}}/films/{{invalidId}}
+
+### Halls: malformed id (400)
+GET {{baseUrl}}/halls/{{invalidId}}
+
+### Halls: malformed id on DELETE (400)
+DELETE {{baseUrl}}/halls/{{invalidId}}
+
+### Showings: malformed filter id (400)
+GET {{baseUrl}}/showings?filmId={{invalidId}}
+
+### Showings: malformed path id (400)
+GET {{baseUrl}}/showings/{{invalidId}}
+
+### Showings: malformed seats path id (400)
+GET {{baseUrl}}/showings/{{invalidId}}/seats
+
+### Showings: malformed filmId (400)
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{"filmId":"{{invalidId}}","hallId":"{{hallId}}","startsAt":"2035-12-21T19:00:00.000Z","price":15000}
+
+### Showings: malformed hallId (400)
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{"filmId":"{{filmId}}","hallId":"{{invalidId}}","startsAt":"2035-12-21T19:00:00.000Z","price":15000}
+
+### Showings: invalid price (400)
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{"filmId":"{{filmId}}","hallId":"{{hallId}}","startsAt":"2035-12-21T19:00:00.000Z","price":1.5}
+
+### Showings: non-integer page (400)
+GET {{baseUrl}}/showings?page=1.5
+
+### Showings: zero limit (400)
+GET {{baseUrl}}/showings?limit=0
+
+### Bookings: malformed showing id on POST (400)
+POST {{baseUrl}}/showings/{{invalidId}}/bookings
+Content-Type: application/json
+
+{"seats":[{"row":1,"seat":1}]}
+
+### Bookings: malformed showing id on GET (400)
+GET {{baseUrl}}/showings/{{invalidId}}/bookings
+
+### Bookings: non-positive coordinate (400)
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{"seats":[{"row":0,"seat":1}]}
+
+### Bookings: non-integer coordinate (400)
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{"seats":[{"row":1.5,"seat":1}]}
+
+### Bookings: malformed booking id (400)
+DELETE {{baseUrl}}/bookings/{{invalidId}}
+
+### Bookings: booking was removed (200)
+GET {{baseUrl}}/showings/{{showingId}}/bookings
